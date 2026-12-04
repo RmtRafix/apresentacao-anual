@@ -1,0 +1,18 @@
+[project]
+name = "dash-apresentacao-anual"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "Rafael M. Todão",email = "107566365+RmtRafix@users.noreply.github.com"}
+]
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "streamlit (>=1.68.0,<2.0.0)",
+    "pandas (>=3.1.2,<4.0.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
