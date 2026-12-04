@@ -116,7 +116,7 @@ st.markdown(
 
 @st.cache_data(show_spinner="Lendo a base e montando os números...")
 def get_data(_stamp: tuple) -> dict:
-    # Textos da capa não citam material anterior.
+    # Vitaminas é o não medicamento OTC.
     return build_dataset()
 
 
@@ -441,13 +441,11 @@ def page_ranking(title, intro, labs, produtos):
 def page_nao_med(data):
     areas = data["nm_areas"]
     todos = data["nm_todos"]
-    sem = data["nm_sem_nutri"]
     st.subheader("Não medicamentos por área")
     note(
-        f"O gráfico reúne PEC, PAC, OTC e nutrição. Mercado {fmt_mi(todos['mkt26'])} "
+        f"Perfumaria, cosméticos e cuidados ao paciente. Mercado {fmt_mi(todos['mkt26'])} "
         f"({fmt_pct(todos['cresc_mkt'])}), share DC {fmt_part(todos['share26'], 2)}. "
-        f"A linha Não Medicamento, sem nutrição, é outra conta: {fmt_mi(sem['mkt26'])}, "
-        f"share DC {fmt_part(sem['share26'], 2)}. Não classificado fica de fora do gráfico."
+        "Vitaminas e nutrição ficam nas abas próprias. Não classificado fica de fora do gráfico."
     )
     fig = participacao_e_crescimento(
         areas["area"],
@@ -459,6 +457,26 @@ def page_nao_med(data):
     fig.update_xaxes(tickangle=-25)
     show_chart(fig)
     area_cards(areas)
+
+
+def page_vitaminas(data):
+    linha = data["linhas"].loc["Vitaminas"]
+    st.subheader("Vitaminas")
+    note("Vitaminas é o não medicamento OTC.")
+    metric_row(
+        [
+            ("Mercado 2026", fmt_mi(linha["mkt26"]), fmt_pct(linha["cresc_mkt"])),
+            ("Droga Clara 2026", fmt_mi(linha["dc26"]), fmt_pct(linha["cresc_dc"])),
+            ("Share DC em vitaminas", fmt_part(linha["share26"], 2), fmt_pp(linha["share_pp"], 2)),
+            ("Parte das vendas da rede", fmt_part(linha["part_dc26"]), None),
+        ]
+    )
+    page_ranking(
+        "Ranking de vitaminas",
+        "Fabricantes e produtos de vitaminas, pelo faturamento de mercado em 2026.",
+        data["vit_lab"],
+        data["vit_prod"],
+    )
 
 
 def page_nutricao(data):
@@ -604,8 +622,9 @@ def main():
         st.divider()
         st.caption(
             "Marca = RX Promovido + MIP Marca. "
-            "Genérico e Similar = genérico + trade. "
-            "Não Medicamento = PEC + PAC + OTC. "
+            "Genérico/Similar = genérico e trade. "
+            "Não Medicamento = perfumaria, cosméticos e cuidados ao paciente. "
+            "Vitaminas = não medicamento OTC. "
             "Nutrição = fórmula, alimentos, bebidas e snacks."
         )
 
@@ -620,6 +639,7 @@ def main():
             "Promovidos",
             "Não medicamentos",
             "Ranking NM",
+            "Vitaminas",
             "Nutrição",
             "Mensal",
             "vs Concorrentes",
@@ -654,18 +674,20 @@ def main():
         page_nao_med(data)
     with tabs[8]:
         page_ranking(
-            "Não medicamento sem nutrição",
-            "PEC + PAC + OTC. Nutrição está na aba própria. Por isso Nestlé e Coca-Cola não lideram esta lista.",
+            "Não medicamento",
+            "Perfumaria, cosméticos e cuidados ao paciente. Vitaminas e nutrição estão nas abas próprias.",
             data["nmed_lab"],
             data["nmed_prod"],
         )
     with tabs[9]:
-        page_nutricao(data)
+        page_vitaminas(data)
     with tabs[10]:
-        page_mensal(data)
+        page_nutricao(data)
     with tabs[11]:
-        page_versus(data)
+        page_mensal(data)
     with tabs[12]:
+        page_versus(data)
+    with tabs[13]:
         page_areas(data)
 
 

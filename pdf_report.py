@@ -307,16 +307,17 @@ def build_pdf(data: dict) -> bytes:
     _droga_clara(pdf, data)
     _medicamentos(pdf, data)
     _prescricao(pdf, data)
-    _rankings(pdf, "Genérico e Similar", "Genéricos e similares", data["gs_lab"], data["gs_prod"], "RX e MIP genérico + RX e MIP trade. Ordenado pelo faturamento de mercado em 2026.")
+    _rankings(pdf, "Genérico/Similar", "Genéricos e similares", data["gs_lab"], data["gs_prod"], "RX e MIP genérico, mais RX e MIP trade. Ordenado pelo faturamento de mercado em 2026.")
     _rankings(pdf, "Promovidos", "Medicamentos promovidos", data["promo_lab"], data["promo_prod"], "Somente RX Promovido. MIP Marca fica na linha Marca e não entra neste ranking.")
     _nao_med(pdf, data)
+    _vitaminas(pdf, data)
     _rankings(
         pdf,
         "Não medicamento sem nutrição",
         "Não medicamento — rankings",
         data["nmed_lab"],
         data["nmed_prod"],
-        "Perfumaria, cosméticos, cuidados ao paciente e OTC, sem nutrição. Nutrição está na página seguinte.",
+        "Perfumaria, cosméticos e cuidados ao paciente. Vitaminas e nutrição têm páginas próprias.",
     )
     _nutricao(pdf, data)
     _mensal(pdf, data)
@@ -359,7 +360,7 @@ def _cover(pdf: Report, data: dict):
 
 
 def _legenda(pdf: Report, linhas):
-    pdf.start("Linhas de faturamento", "As quatro linhas somam 100% do mercado da área trabalhada.")
+    pdf.start("Linhas de faturamento", "As cinco linhas somam 100% do mercado da área trabalhada.")
     rows = []
     for name, note in linhas["nota"].items():
         rows.append(
@@ -525,13 +526,11 @@ def _rankings(pdf: Report, section: str, title: str, labs, produtos, intro: str)
 def _nao_med(pdf: Report, data: dict):
     areas = data["nm_areas"]
     todos = data["nm_todos"]
-    sem = data["nm_sem_nutri"]
-    pdf.start("Não medicamentos por área", "PEC, PAC, OTC e nutrição. Não classificado fica de fora do gráfico.")
+    pdf.start("Não medicamentos por área", "Perfumaria, cosméticos e cuidados ao paciente.")
     pdf.paragraph(
-        f"Todo o não medicamento, com nutrição, faturou {fmt_mi(todos['mkt26'])} "
-        f"({fmt_pct(todos['cresc_mkt'])}). Share da Droga Clara nesse universo: {fmt_part(todos['share26'], 2)}. "
-        f"A linha Não Medicamento sem nutrição é outra conta: {fmt_mi(sem['mkt26'])}, "
-        f"share DC {fmt_part(sem['share26'], 2)}."
+        f"A linha Não Medicamento faturou {fmt_mi(todos['mkt26'])} "
+        f"({fmt_pct(todos['cresc_mkt'])}). Share da Droga Clara: {fmt_part(todos['share26'], 2)}. "
+        "Vitaminas e nutrição ficam de fora desta página."
     )
     pdf.chart(
         chart_part(
@@ -559,6 +558,27 @@ def _nao_med(pdf: Report, data: dict):
         ["Área", "Mercado 2026", "Part.", "Cresc. mercado", "Cresc. DC", "Share DC"],
         rows,
         [62, 40, 28, 42, 42, 32],
+    )
+
+
+def _vitaminas(pdf: Report, data: dict):
+    pdf.start("Vitaminas", "Não medicamento OTC")
+    linha = data["linhas"].loc["Vitaminas"]
+    pdf.kpis(
+        [
+            ("Mercado 2026", fmt_mi(linha["mkt26"]), fmt_pct(linha["cresc_mkt"])),
+            ("Droga Clara 2026", fmt_mi(linha["dc26"]), fmt_pct(linha["cresc_dc"])),
+            ("Share DC", fmt_part(linha["share26"], 2), f"2025: {fmt_part(linha['share25'], 2)}"),
+            ("Parte da Droga Clara", fmt_part(linha["part_dc26"]), f"2025: {fmt_part(linha['part_dc25'])}"),
+        ]
+    )
+    _rankings(
+        pdf,
+        "Vitaminas",
+        "Vitaminas — rankings",
+        data["vit_lab"],
+        data["vit_prod"],
+        "Fabricantes e produtos de vitaminas, pelo faturamento de mercado.",
     )
 
 

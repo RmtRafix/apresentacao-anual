@@ -19,18 +19,16 @@ YEARS = (2025, 2026)
 
 LINHAS = {
     "Marca": ["RX_PROMOVIDO", "MIP_MARCA"],
-    "Genérico e Similar": ["RX_GENERICO", "MIP_GENERICO", "RX_TRADE", "MIP_TRADE"],
-    "Não Medicamento": [
-        "NAO_MEDICAMENTO_PEC",
-        "NAO_MEDICAMENTO_PAC",
-        "NAO_MEDICAMENTO_OTC",
-    ],
+    "Genérico/Similar": ["RX_GENERICO", "MIP_GENERICO", "RX_TRADE", "MIP_TRADE"],
+    "Não Medicamento": ["NAO_MEDICAMENTO_PEC", "NAO_MEDICAMENTO_PAC"],
+    "Vitaminas": ["NAO_MEDICAMENTO_OTC"],
     "Nutrição": ["NAO_MEDICAMENTO_NTR"],
 }
 LINHA_NOTA = {
     "Marca": "RX Promovido e MIP Marca.",
-    "Genérico e Similar": "RX e MIP genérico, mais RX e MIP trade (similar).",
-    "Não Medicamento": "Perfumaria, cosméticos, cuidados ao paciente e OTC. Sem nutrição.",
+    "Genérico/Similar": "RX e MIP genérico, mais RX e MIP trade.",
+    "Não Medicamento": "Perfumaria, cosméticos e cuidados ao paciente.",
+    "Vitaminas": "Não medicamento OTC.",
     "Nutrição": "Fórmula infantil, alimentos, bebidas e snacks.",
 }
 MEDICAMENTOS = [
@@ -282,7 +280,7 @@ def _linhas(frame: pd.DataFrame, total: dict) -> pd.DataFrame:
     linhas["part_conc26"] = linhas["conc26"] / total["conc26"]
     gap = abs(linhas["mkt26"].sum() - total["mkt26"])
     if gap > 1:
-        raise ValueError(f"As quatro linhas não fecham com o total do mercado ({gap:.2f}).")
+        raise ValueError(f"As linhas não fecham com o total do mercado ({gap:.2f}).")
     return linhas
 
 
@@ -498,14 +496,15 @@ def build_dataset() -> dict:
     depts["part_dc_trio"] = depts["dc26"] / trio["dc26"].sum()
     depts.loc[depts["area"].eq("Outras áreas"), "part_dc_trio"] = None
 
-    nm_frame = frame[frame["setor"].isin(NAO_MED_TODOS) & frame["area"].ne("N/A")]
+    nm_setores = LINHAS["Não Medicamento"]
+    nm_frame = frame[frame["setor"].isin(nm_setores) & frame["area"].ne("N/A")]
     nm_areas = _by_area(nm_frame)
-    nm_todos = summarize(frame[frame["setor"].isin(NAO_MED_TODOS)])
-    nm_sem_nutri = summarize(frame[frame["setor"].isin(LINHAS["Não Medicamento"])])
+    nm_todos = summarize(frame[frame["setor"].isin(nm_setores)])
 
-    gs = frame[frame["setor"].isin(LINHAS["Genérico e Similar"])]
+    gs = frame[frame["setor"].isin(LINHAS["Genérico/Similar"])]
     promo = frame[frame["setor"].isin(PROMOVIDOS)]
     nmed = frame[frame["setor"].isin(LINHAS["Não Medicamento"])]
+    vit = frame[frame["setor"].isin(LINHAS["Vitaminas"])]
     ntr = frame[frame["setor"].isin(LINHAS["Nutrição"])]
     prescricao = frame[frame["area"].eq("PRESCRICAO")]
 
@@ -519,7 +518,6 @@ def build_dataset() -> dict:
         "depts": depts,
         "nm_areas": nm_areas,
         "nm_todos": nm_todos,
-        "nm_sem_nutri": nm_sem_nutri,
         "top_prescricao": _top_impacto(prescricao, 10),
         "gs_lab": _ranking(gs, "lab"),
         "gs_prod": _ranking(gs, "produto"),
@@ -527,6 +525,8 @@ def build_dataset() -> dict:
         "promo_prod": _ranking(promo, "produto"),
         "nmed_lab": _ranking(nmed, "lab"),
         "nmed_prod": _ranking(nmed, "produto"),
+        "vit_lab": _ranking(vit, "lab"),
+        "vit_prod": _ranking(vit, "produto"),
         "ntr_lab": _ranking(ntr, "lab"),
         "ntr_prod": _ranking(ntr, "produto"),
         "insights": _insights(total, linhas, med, depts),
