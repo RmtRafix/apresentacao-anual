@@ -318,6 +318,11 @@ def _monthly(frame: pd.DataFrame, months: list[int]) -> pd.DataFrame:
 
 
 def _by_area(frame: pd.DataFrame) -> pd.DataFrame:
+    if frame.empty:
+        blank = summarize(frame)
+        blank["area_id"] = None
+        blank["area"] = None
+        return pd.DataFrame([blank]).iloc[0:0].reset_index(drop=True)
     rows = []
     for area, subset in frame.groupby("area", sort=False):
         stats = summarize(subset)
@@ -351,6 +356,10 @@ def _rx_prescricao(frame: pd.DataFrame) -> list[dict]:
 
 
 def _ranking(frame: pd.DataFrame, column: str, n: int = 15) -> pd.DataFrame:
+    if frame.empty:
+        return pd.DataFrame(
+            columns=[column, "mkt2025", "mkt2026", "dc2025", "dc2026", "part", "share", "delta_dc"]
+        )
     grouped = frame.groupby(column, sort=False)[
         ["mkt2025", "mkt2026", "dc2025", "dc2026"]
     ].sum()
@@ -367,6 +376,10 @@ def _ranking(frame: pd.DataFrame, column: str, n: int = 15) -> pd.DataFrame:
 
 def _top_impacto(frame: pd.DataFrame, n: int = 10) -> pd.DataFrame:
     # Um EAN é um SKU. A descrição se repete entre fabricantes e não pode ser somada.
+    if frame.empty:
+        return pd.DataFrame(
+            columns=["produto", "lab", "mkt2025", "mkt2026", "dc2025", "dc2026", "delta_dc", "share"]
+        )
     skus = frame[["produto", "lab", "mkt2025", "mkt2026", "dc2025", "dc2026"]].copy()
     skus["delta_dc"] = skus["dc2026"] - skus["dc2025"]
     skus["share"] = [_safe_div(dc, mkt) for dc, mkt in zip(skus["dc2026"], skus["mkt2026"])]

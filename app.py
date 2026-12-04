@@ -408,6 +408,9 @@ def page_prescricao(data):
         "Share DC = faturamento da rede ÷ mercado daquele SKU."
     )
     top = data["top_prescricao"]
+    if top.empty:
+        st.info("Este fabricante não tem venda em prescrição.")
+        return
     labels = [nome if len(nome) <= 46 else nome[:45] + "…" for nome in top["produto"]]
     show_chart(
         barras_horizontais(

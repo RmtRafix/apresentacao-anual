@@ -454,8 +454,8 @@ def _medicamentos(pdf: Report, data: dict):
     pdf.chart(
         chart_part(
             depts["area"],
-            depts["mkt25"] / med["mkt25"],
-            depts["mkt26"] / med["mkt26"],
+            depts["mkt25"] / med["mkt25"] if med["mkt25"] else 0,
+            depts["mkt26"] / med["mkt26"] if med["mkt26"] else 0,
             depts["cresc_mkt"],
             "Participação no faturamento de medicamentos do mercado e crescimento da área",
         ),
@@ -535,8 +535,8 @@ def _nao_med(pdf: Report, data: dict):
     pdf.chart(
         chart_part(
             areas["area"],
-            areas["mkt25"] / areas["mkt25"].sum(),
-            areas["mkt26"] / areas["mkt26"].sum(),
+            areas["mkt25"] / areas["mkt25"].sum() if areas["mkt25"].sum() else 0,
+            areas["mkt26"] / areas["mkt26"].sum() if areas["mkt26"].sum() else 0,
             areas["cresc_mkt"],
             "Participação da área no não medicamento e crescimento do mercado da área",
         ),
@@ -548,7 +548,7 @@ def _nao_med(pdf: Report, data: dict):
             [
                 row["area"],
                 fmt_mi(row["mkt26"]),
-                fmt_part(row["mkt26"] / areas["mkt26"].sum()),
+                fmt_part(row["mkt26"] / areas["mkt26"].sum() if areas["mkt26"].sum() else 0),
                 fmt_pct(row["cresc_mkt"]),
                 fmt_pct(row["cresc_dc"]),
                 fmt_part(row["share26"]),
