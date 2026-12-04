@@ -10,6 +10,7 @@ from analytics import (
     XLSB,
     CACHE,
     build_dataset,
+    dataset_for_lab,
     fmt_brl,
     fmt_mi,
     fmt_num,
@@ -118,6 +119,11 @@ st.markdown(
 def get_data(_stamp: tuple) -> dict:
     # Vitaminas é o não medicamento OTC.
     return build_dataset()
+
+
+@st.cache_data(show_spinner="Filtrando o fabricante...")
+def get_data_lab(_stamp: tuple, lab: str) -> dict:
+    return dataset_for_lab(lab)
 
 
 def _stamp() -> tuple:
@@ -356,8 +362,8 @@ def page_med(data):
         show_chart(
             participacao_e_crescimento(
                 depts["area"],
-                depts["mkt25"] / med["mkt25"],
-                depts["mkt26"] / med["mkt26"],
+                depts["mkt25"] / med["mkt25"] if med["mkt25"] else 0,
+                depts["mkt26"] / med["mkt26"] if med["mkt26"] else 0,
                 depts["cresc_mkt"],
                 "Participação no mercado de medicamentos",
             )
@@ -366,8 +372,8 @@ def page_med(data):
         show_chart(
             participacao_e_crescimento(
                 depts["area"],
-                depts["dc25"] / med["dc25"],
-                depts["dc26"] / med["dc26"],
+                depts["dc25"] / med["dc25"] if med["dc25"] else 0,
+                depts["dc26"] / med["dc26"] if med["dc26"] else 0,
                 depts["cresc_dc"],
                 "Participação nos medicamentos da Droga Clara",
             )
@@ -419,6 +425,9 @@ def page_prescricao(data):
 def page_ranking(title, intro, labs, produtos):
     st.subheader(title)
     note(intro)
+    if labs.empty:
+        st.info("Este fabricante não tem venda neste recorte.")
+        return
     labels = list(labs["lab"].head(10))
     show_chart(
         barras_horizontais(
@@ -447,10 +456,15 @@ def page_nao_med(data):
         f"({fmt_pct(todos['cresc_mkt'])}), share DC {fmt_part(todos['share26'], 2)}. "
         "Vitaminas e nutrição ficam nas abas próprias. Não classificado fica de fora do gráfico."
     )
+    base25 = float(areas["mkt25"].sum())
+    base26 = float(areas["mkt26"].sum())
+    if areas.empty or not base26:
+        st.info("Este fabricante não tem venda de não medicamento.")
+        return
     fig = participacao_e_crescimento(
         areas["area"],
-        areas["mkt25"] / areas["mkt25"].sum(),
-        areas["mkt26"] / areas["mkt26"].sum(),
+        areas["mkt25"] / base25 if base25 else 0,
+        areas["mkt26"] / base26,
         areas["cresc_mkt"],
         "Participação da área no não medicamento e crescimento do mercado",
     )
@@ -580,11 +594,24 @@ def page_areas(data):
 
 
 def main():
-    data = get_data(_stamp())
+    stamp = _stamp()
+    completo = get_data(stamp)
     with st.sidebar:
         if LOGO.exists():
             st.image(str(LOGO), width="stretch")
-        st.markdown(f"**{data['periodo']}**")
+        st.markdown(f"**{completo['periodo']}**")
+        fabricante = st.selectbox(
+            "Fabricante",
+            ["Todos os fabricantes", *completo["fabricantes"]],
+        )
+        if st.session_state.get("fabricante_pdf") != fabricante:
+            st.session_state.pop("pdf", None)
+            st.session_state["fabricante_pdf"] = fabricante
+        if fabricante == "Todos os fabricantes":
+            data = completo
+        else:
+            data = get_data_lab(stamp, fabricante)
+            st.caption(f"Abas e PDF restritos a {fabricante}. O Excel continua com o mercado inteiro.")
         if XLSB.exists():
             changed = datetime.fromtimestamp(XLSB.stat().st_mtime)
             st.caption(f"Planilha alterada em {changed:%d/%m/%Y %H:%M}.")
@@ -593,6 +620,7 @@ def main():
             if CACHE.exists():
                 CACHE.unlink()
             get_data.clear()
+            get_data_lab.clear()
             st.session_state.pop("pdf", None)
             st.session_state.pop("xlsx", None)
             st.rerun()
@@ -628,6 +656,8 @@ def main():
             "Nutrição = fórmula, alimentos, bebidas e snacks."
         )
 
+    if data.get("fabricante"):
+        st.info(f"Recorte do fabricante {data['fabricante']}.")
     tabs = st.tabs(
         [
             "Capa",

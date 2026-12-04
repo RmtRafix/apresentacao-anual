@@ -272,12 +272,12 @@ def _linhas(frame: pd.DataFrame, total: dict) -> pd.DataFrame:
         stats["nota"] = LINHA_NOTA[name]
         rows.append(stats)
     linhas = pd.DataFrame(rows).set_index("linha")
-    linhas["part_mkt25"] = linhas["mkt25"] / total["mkt25"]
-    linhas["part_mkt26"] = linhas["mkt26"] / total["mkt26"]
-    linhas["part_dc25"] = linhas["dc25"] / total["dc25"]
-    linhas["part_dc26"] = linhas["dc26"] / total["dc26"]
-    linhas["part_conc25"] = linhas["conc25"] / total["conc25"]
-    linhas["part_conc26"] = linhas["conc26"] / total["conc26"]
+    linhas["part_mkt25"] = linhas["mkt25"].apply(lambda value: _safe_div(value, total["mkt25"]) or 0)
+    linhas["part_mkt26"] = linhas["mkt26"].apply(lambda value: _safe_div(value, total["mkt26"]) or 0)
+    linhas["part_dc25"] = linhas["dc25"].apply(lambda value: _safe_div(value, total["dc25"]) or 0)
+    linhas["part_dc26"] = linhas["dc26"].apply(lambda value: _safe_div(value, total["dc26"]) or 0)
+    linhas["part_conc25"] = linhas["conc25"].apply(lambda value: _safe_div(value, total["conc25"]) or 0)
+    linhas["part_conc26"] = linhas["conc26"].apply(lambda value: _safe_div(value, total["conc26"]) or 0)
     gap = abs(linhas["mkt26"].sum() - total["mkt26"])
     if gap > 1:
         raise ValueError(f"As linhas não fecham com o total do mercado ({gap:.2f}).")
@@ -436,12 +436,24 @@ def line_display(linhas: pd.DataFrame, scope: str) -> pd.DataFrame:
     )
 
 
+def _extreme(series: pd.Series, choose_max: bool):
+    valid = series.dropna()
+    if valid.empty:
+        return series.index[0]
+    return valid.idxmax() if choose_max else valid.idxmin()
+
+
 def _insights(total: dict, linhas: pd.DataFrame, med: dict, depts: pd.DataFrame) -> dict:
-    leader = linhas["delta_mkt"].idxmax()
-    fast = linhas["cresc_dc"].idxmax()
-    slow = linhas["cresc_dc"].idxmin()
-    mix = linhas["part_dc26"].idxmax()
-    ritmo = "abaixo do mercado" if total["cresc_dc"] < total["cresc_mkt"] else "acima do mercado"
+    leader = _extreme(linhas["delta_mkt"], True)
+    fast = _extreme(linhas["cresc_dc"], True)
+    slow = _extreme(linhas["cresc_dc"], False)
+    mix = _extreme(linhas["part_dc26"], True)
+    if total["cresc_dc"] is None or total["cresc_mkt"] is None:
+        ritmo = "sem comparação com 2025"
+    elif total["cresc_dc"] < total["cresc_mkt"]:
+        ritmo = "abaixo do mercado"
+    else:
+        ritmo = "acima do mercado"
     presc = depts[depts["area"] == "Prescrição"].iloc[0]
     return {
         "mercado": (
@@ -458,7 +470,7 @@ def _insights(total: dict, linhas: pd.DataFrame, med: dict, depts: pd.DataFrame)
             f"{mix} concentra {fmt_part(linhas.loc[mix, 'part_dc26'])} das vendas da rede."
         ),
         "med": (
-            f"Medicamentos são {fmt_part(med['mkt26'] / total['mkt26'])} do mercado e cresceram "
+            f"Medicamentos são {fmt_part(_safe_div(med['mkt26'], total['mkt26']))} do mercado e cresceram "
             f"{fmt_pct(med['cresc_mkt'])}. A Droga Clara caiu para {fmt_part(med['share26'], 2)} de share "
             f"({fmt_part(med['share25'], 2)} em 2025). "
             f"Prescrição, no recorte de medicamentos, fez {fmt_mi(presc['mkt26'])} "
@@ -471,14 +483,13 @@ def _insights(total: dict, linhas: pd.DataFrame, med: dict, depts: pd.DataFrame)
     }
 
 
-def build_dataset() -> dict:
-    frame, months = load_prepared()
+def assemble(frame: pd.DataFrame, months: list[int]) -> dict:
     total = summarize(frame)
     linhas = _linhas(frame, total)
     monthly = _monthly(frame, months)
     areas = _by_area(frame)
-    areas["peso_mkt"] = areas["mkt26"] / total["mkt26"]
-    areas["peso_dc"] = areas["dc26"] / total["dc26"]
+    areas["peso_mkt"] = areas["mkt26"].apply(lambda value: _safe_div(value, total["mkt26"]) or 0)
+    areas["peso_dc"] = areas["dc26"].apply(lambda value: _safe_div(value, total["dc26"]) or 0)
 
     med_frame = frame[frame["setor"].isin(MEDICAMENTOS)]
     med = summarize(med_frame)
@@ -491,9 +502,10 @@ def build_dataset() -> dict:
     outras["area"] = "Outras áreas"
     dept_rows.append(outras)
     depts = pd.DataFrame(dept_rows)
-    depts["part_dc"] = depts["dc26"] / med["dc26"]
+    depts["part_dc"] = depts["dc26"].apply(lambda value: _safe_div(value, med["dc26"]) or 0)
     trio = depts[depts["area"] != "Outras áreas"]
-    depts["part_dc_trio"] = depts["dc26"] / trio["dc26"].sum()
+    trio_total = float(trio["dc26"].sum())
+    depts["part_dc_trio"] = depts["dc26"].apply(lambda value: _safe_div(value, trio_total))
     depts.loc[depts["area"].eq("Outras áreas"), "part_dc_trio"] = None
 
     nm_setores = LINHAS["Não Medicamento"]
@@ -533,6 +545,21 @@ def build_dataset() -> dict:
         "periodo": period_label(months),
         "meses": months,
     }
+
+
+def build_dataset() -> dict:
+    frame, months = load_prepared()
+    data = assemble(frame, months)
+    data["fabricantes"] = sorted(frame["lab"].unique(), key=str.upper)
+    return data
+
+
+def dataset_for_lab(lab: str) -> dict:
+    frame, months = load_prepared()
+    subset = frame.loc[frame["lab"].eq(lab)].copy()
+    data = assemble(subset, months)
+    data["fabricante"] = lab
+    return data
 
 
 if __name__ == "__main__":
