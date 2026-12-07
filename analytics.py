@@ -7,8 +7,18 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent
-XLSB = ROOT / "venda_ano.xlsb"
 CACHE = ROOT / "cache" / "vendas.pkl"
+
+
+def source_path() -> Path:
+    for name in ("VENDA_ANO_BRICK.csv", "VENDA_ANO_BRICK.CSV", "VENDA_ANO_BRICK.csv.gz"):
+        path = ROOT / name
+        if path.exists():
+            return path
+    return ROOT / "VENDA_ANO_BRICK.csv.gz"
+
+
+SOURCE = source_path()
 
 MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
 MONTHS_LONG = [
@@ -159,26 +169,57 @@ def _sum_months(frame: pd.DataFrame, year: int, months: list[int], who: str, met
     return frame[columns].sum(axis=1)
 
 
-def _read_raw() -> pd.DataFrame:
-    if CACHE.exists() and XLSB.exists() and CACHE.stat().st_mtime >= XLSB.stat().st_mtime:
-        return pd.read_pickle(CACHE)
-    import pyxlsb
+def _canonical(name: str) -> str:
+    name = str(name).strip().lstrip("\ufeff")
+    aliases = {
+        "Produto_Desc_Longa": "Produto Desc Longa",
+        "Setor_nec_Aberto": "Setor nec Aberto",
+        "Areas_da_Farmacia": "Areas da Farmacia",
+        "Brick_rpe": "Brick",
+    }
+    if name in aliases:
+        return aliases[name]
+    if name.startswith("Mes_") and "_Bandeira_" in name:
+        yyyymm = name[4:10]
+        rest = name.split("_Bandeira_", 1)[1]
+        rest = rest.replace("DROGA_CLARA", "DROGA CLARA").replace("Real_CPP", "Real CPP").replace("_", " ")
+        return f"Mes {yyyymm} Bandeira {rest}"
+    return name
 
-    rows = []
-    with pyxlsb.open_workbook(XLSB) as book:
-        with book.get_sheet("QUERY") as sheet:
-            iterator = sheet.rows()
-            header = [cell.v for cell in next(iterator)]
-            width = len(header)
-            for row in iterator:
-                values = [cell.v for cell in row]
-                if len(values) < width:
-                    values.extend([None] * (width - len(values)))
-                rows.append(values[:width])
-    frame = pd.DataFrame(rows, columns=header)
+
+def _cache_current(frame: pd.DataFrame) -> bool:
+    columns = set(frame.columns)
+    return "Brick" in columns and any(str(column).startswith("Mes ") for column in columns)
+
+
+def _read_raw() -> pd.DataFrame:
+    source = source_path()
+    if not source.exists():
+        raise FileNotFoundError(
+            "Não encontrei VENDA_ANO_BRICK.csv nem VENDA_ANO_BRICK.csv.gz na pasta da apresentação."
+        )
+    if CACHE.exists() and CACHE.stat().st_mtime >= source.stat().st_mtime:
+        frame = pd.read_pickle(CACHE)
+        if _cache_current(frame):
+            return frame
+    frame = pd.read_csv(
+        source,
+        sep=";",
+        decimal=",",
+        encoding="utf-8",
+        dtype={"Ean": "string", "Brick_rpe": "string"},
+        low_memory=False,
+    )
+    frame = frame.drop(columns=["*Row*"], errors="ignore")
+    frame = frame.rename(columns={column: _canonical(column) for column in frame.columns})
     CACHE.parent.mkdir(exist_ok=True)
     frame.to_pickle(CACHE)
     return frame
+
+
+def _text(series: pd.Series, blank: str) -> pd.Series:
+    text = series.fillna("").astype(str).str.replace("\x00", "", regex=False).str.strip()
+    return text.replace({"": blank, "nan": blank, "None": blank, "<NA>": blank, "NaN": blank})
 
 
 def _prepare(raw: pd.DataFrame, months: list[int]) -> pd.DataFrame:
@@ -189,12 +230,15 @@ def _prepare(raw: pd.DataFrame, months: list[int]) -> pd.DataFrame:
             "Areas da Farmacia": "area",
             "Laboratorio": "lab",
             "Ean": "ean",
+            "Brick": "brick",
         }
     )
-    frame["produto"] = frame["produto"].fillna("Sem descrição").astype(str)
-    frame["lab"] = frame["lab"].fillna("Não informado").astype(str)
-    frame["area"] = frame["area"].fillna("N/A").astype(str)
-    frame["setor"] = frame["setor"].fillna("N/A").astype(str)
+    frame["produto"] = _text(frame["produto"], "Sem descrição")
+    frame["lab"] = _text(frame["lab"], "Não informado")
+    frame["area"] = _text(frame["area"], "N/A")
+    frame["setor"] = _text(frame["setor"], "N/A")
+    frame["ean"] = _text(frame["ean"], "Sem EAN")
+    frame["brick"] = _text(frame["brick"], "Não informado")
     value_cols = [col for col in frame.columns if col.startswith("Mes ")]
     frame[value_cols] = frame[value_cols].apply(pd.to_numeric, errors="coerce").fillna(0.0)
     for year in YEARS:
@@ -376,11 +420,16 @@ def _ranking(frame: pd.DataFrame, column: str, n: int = 15) -> pd.DataFrame:
 
 def _top_impacto(frame: pd.DataFrame, n: int = 10) -> pd.DataFrame:
     # Um EAN é um SKU. A descrição se repete entre fabricantes e não pode ser somada.
+    # A base vem aberta por brick: o mesmo EAN soma os bricks do recorte.
+    columns = ["produto", "lab", "mkt2025", "mkt2026", "dc2025", "dc2026", "delta_dc", "share"]
     if frame.empty:
-        return pd.DataFrame(
-            columns=["produto", "lab", "mkt2025", "mkt2026", "dc2025", "dc2026", "delta_dc", "share"]
-        )
-    skus = frame[["produto", "lab", "mkt2025", "mkt2026", "dc2025", "dc2026"]].copy()
+        return pd.DataFrame(columns=columns)
+    keys = ["produto", "lab", "ean"]
+    skus = (
+        frame.groupby(keys, sort=False, dropna=False)[["mkt2025", "mkt2026", "dc2025", "dc2026"]]
+        .sum()
+        .reset_index()
+    )
     skus["delta_dc"] = skus["dc2026"] - skus["dc2025"]
     skus["share"] = [_safe_div(dc, mkt) for dc, mkt in zip(skus["dc2026"], skus["mkt2026"])]
     return skus.sort_values("delta_dc", ascending=False).head(n).reset_index(drop=True)
@@ -563,15 +612,29 @@ def assemble(frame: pd.DataFrame, months: list[int]) -> dict:
 def build_dataset() -> dict:
     frame, months = load_prepared()
     data = assemble(frame, months)
-    data["fabricantes"] = sorted(frame["lab"].unique(), key=str.upper)
+    data["bricks"] = sorted(frame["brick"].unique(), key=str.upper)
     return data
 
 
-def dataset_for_lab(lab: str) -> dict:
+def brick_label(selected: tuple[str, ...], all_bricks: list[str]) -> str:
+    chosen = set(selected)
+    if not chosen:
+        return "Nenhum brick selecionado"
+    left_out = [name for name in all_bricks if name not in chosen]
+    if not left_out:
+        return ""
+    if len(left_out) <= len(chosen):
+        return "Sem " + "; ".join(left_out)
+    kept = [name for name in all_bricks if name in chosen]
+    return "; ".join(kept)
+
+
+def dataset_for_bricks(bricks: tuple[str, ...]) -> dict:
     frame, months = load_prepared()
-    subset = frame.loc[frame["lab"].eq(lab)].copy()
+    all_bricks = sorted(frame["brick"].unique(), key=str.upper)
+    subset = frame.loc[frame["brick"].isin(bricks)].copy()
     data = assemble(subset, months)
-    data["fabricante"] = lab
+    data["brick"] = brick_label(bricks, all_bricks)
     return data
 
 

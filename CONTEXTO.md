@@ -25,25 +25,26 @@ O cabeçalho padrão do Streamlit fica visível de propósito, só com o botão 
 
 ## De onde vêm os números
 
-Arquivo único: `venda_ano.xlsb`, aba `QUERY`. O usuário substitui esse arquivo pelo mesmo nome quando chegam meses novos (11, 12, …). O botão **Atualizar dados** apaga `cache/vendas.pkl` e o cache do Streamlit e relê a planilha.
+A base publicada no GitHub é `VENDA_ANO_BRICK.csv.gz` (cerca de 58 MB). O CSV aberto tem cerca de 400 MB e o GitHub recusa arquivo acima de 100 MB. Quem clona o repositório ou abre no Streamlit Community Cloud lê o gzip. Se `VENDA_ANO_BRICK.csv` estiver na pasta, ele tem prioridade: é o arquivo local de atualização. Separador `;`, decimal com vírgula. O usuário substitui o CSV pelo mesmo nome quando chegam meses novos (11, 12, …), gera de novo o `.csv.gz` e envia ao repositório. O botão **Atualizar dados** apaga `cache/vendas.pkl` e o cache do Streamlit e relê o arquivo que estiver na pasta.
 
-Colunas fixas:
+Colunas fixas, com underscore no CSV. A leitura devolve o nome canônico:
 
 - `Ean`
-- `Produto Desc Longa`
-- `Setor nec Aberto`
-- `Areas da Farmacia`
+- `Produto_Desc_Longa` → `Produto Desc Longa`
+- `Setor_nec_Aberto` → `Setor nec Aberto`
+- `Areas_da_Farmacia` → `Areas da Farmacia`
 - `Laboratorio`
+- `Brick_rpe` → brick do filtro. Ex.: `615-MG_BH_STO. AGOSTINHO_BARRO PRETO`
 
-Colunas de valor, repetidas por mês e bandeira:
+A coluna `*Row*` é descartada.
 
-`Mes AAAAMM Bandeira {DROGA CLARA|CONCORRENTES} {Real CPP|Unidades}`
+Colunas de valor, repetidas por mês e bandeira. No arquivo: `Mes_AAAAMM_Bandeira_{CONCORRENTES|DROGA_CLARA}_{Real_CPP|Unidades}`. Depois da leitura, o código usa `Mes AAAAMM Bandeira {DROGA CLARA|CONCORRENTES} {Real CPP|Unidades}`.
 
 `Real CPP` é o faturamento em reais. `Unidades` é a quantidade. Mercado = Droga Clara + concorrentes. Os meses não estão fixos em 1–10: `months_present()` lê os `AAAAMM` que existirem nas colunas. O rótulo do período (`Janeiro a outubro · 2026 vs 2025`, etc.) sai disso.
 
 Anos comparados hoje: 2025 e 2026 (`YEARS` em `analytics.py`).
 
-Cache: `cache/vendas.pkl` é ignorado pelo git. A primeira leitura do `.xlsb` é lenta; as seguintes usam o pickle se ele for mais novo que a planilha.
+Cache: `cache/vendas.pkl` é ignorado pelo git. A primeira leitura do CSV é lenta; as seguintes usam o pickle se ele for mais novo que o CSV e tiver a coluna `Brick`. Um pickle antigo, sem brick, é ignorado. A mesma linha de produto aparece uma vez por brick. Totais e rankings somam esses bricks. O top de prescrição agrupa por EAN dentro do recorte.
 
 ## As cinco linhas
 
@@ -86,7 +87,7 @@ O card de Prescrição é o mesmo grid dos outros, só um pouco mais alto. Dentr
 - Crescimento: 2026 ÷ 2025 − 1, no mesmo conjunto de meses. Sem base em 2025, o texto é “novo” ou “sem comparação”.
 - Share DC: faturamento Droga Clara ÷ faturamento do mercado naquele recorte.
 - Participação da linha: fatia da linha dentro do mercado, ou dentro da Droga Clara, conforme o gráfico.
-- Valores a partir de R$ 1 bilhão aparecem como `bi` (`fmt_mi`). Abaixo disso, `mi`. `R$ 4,47 bi` é R$ 4.470.983.465, não 4 milhões.
+- Valores a partir de R$ 1 bilhão aparecem como `bi` (`fmt_mi`). Abaixo disso, `mi`. `R$ 4,47 bi` é cerca de R$ 4,47 bilhões, não 4 milhões.
 - SKU de prescrição é o EAN. A mesma descrição pode existir em mais de um fabricante e não é somada.
 
 ## Abas
@@ -110,10 +111,10 @@ Ordem em `app.py`:
 
 ## Barra lateral
 
-- Filtro **Fabricante**. `Todos os fabricantes` é o mercado inteiro. Qualquer outro nome recalcula todas as abas e o PDF só com as linhas daquele laboratório. Fabricante sem venda num recorte mostra zero ou lista vazia, não erro (`_by_area`, `_ranking` e `_top_impacto` tratam frame vazio).
-- **Atualizar dados**: apaga o pickle e o cache. Use depois de gravar por cima de `venda_ano.xlsb`.
-- **Gerar PDF**: espelha o recorte atual, inclusive o fabricante filtrado.
-- **Gerar Excel de oportunidades**: sempre o mercado inteiro, ignora o filtro.
+- Filtro **Brick**, multiselect. Começa com todos marcados: o mercado inteiro. Desmarcar um ou mais tira só esses bricks das abas e do PDF. Nenhum marcado mostra zero, não erro (`_by_area`, `_ranking` e `_top_impacto` tratam frame vazio).
+- **Atualizar dados**: apaga o pickle e o cache. Use depois de gravar por cima de `VENDA_ANO_BRICK.csv`.
+- **Gerar PDF**: espelha o recorte atual, inclusive o brick filtrado. A capa e o rodapé citam o brick.
+- **Gerar Excel de oportunidades**: sempre o mercado inteiro, ignora o filtro de brick.
 
 ## Excel de oportunidades
 
@@ -136,11 +137,11 @@ Marcas próprias ficam só na última aba, fora das oportunidades: Drogaria Ara�
 | Arquivo | Função |
 |---|---|
 | `app.py` | Interface, abas, sidebar, cards |
-| `analytics.py` | Leitura, linhas, agregações, `assemble`, `dataset_for_lab` |
+| `analytics.py` | Leitura, linhas, agregações, `assemble`, `dataset_for_bricks` |
 | `charts.py` | Gráficos Plotly |
 | `pdf_report.py` | PDF de todas as páginas (fpdf2 + matplotlib) |
 | `oportunidades.py` | Excel de oportunidades |
-| `venda_ano.xlsb` | Base. Está no git e o repositório é público |
+| `VENDA_ANO_BRICK.csv.gz` | Base publicada, com brick. O CSV aberto fica só na máquina de quem atualiza e está no `.gitignore` |
 | `assets/logo.png` | Logo Droga Clara, fundo transparente |
 | `APRESENTAÇÃO_ANTIGA.pptx` | Referência visual mensal antiga. Não é fonte de número |
 | `APRESENTACAO_1.pptx` | Rascunho anual antigo. Não é fonte de número |
@@ -154,11 +155,12 @@ Paleta: vermelho `#E10600`, azul `#0B2E6B`, texto `#1C2430`, fundo branco.
 - Não esconder o header do Streamlit.
 - Não voltar a citar PPT na tela ou no PDF.
 - Não somar SKUs só pela descrição do produto quando a análise é por EAN.
-- Não tratar `cache/vendas.pkl` como fonte. A fonte é o `.xlsb`.
+- Não tratar `cache/vendas.pkl` como fonte. A fonte publicada é o `VENDA_ANO_BRICK.csv.gz`. O CSV aberto, quando existe na pasta, substitui o gzip.
+- Não recriar o filtro de fabricante. O recorte da tela é o brick.
 - O repositório é público e contém a base de vendas. Não adicionar segredo em arquivo commitado. Segredo local, se existir, fica em `.streamlit/secrets.toml`, que está no `.gitignore`.
 
 ## Estado em 7 de dezembro de 2026
 
-A base commitada ainda é janeiro a outubro de 2025 e 2026. Meses 11 e 12 ainda não foram colocados. Quando forem, o arquivo será sobrescrito com o mesmo nome e o mesmo padrão de colunas; o botão Atualizar dados deve passar a incluí-los sem mudança de código, desde que as colunas sigam `Mes AAAAMM Bandeira ...`.
+A base ainda é janeiro a outubro de 2025 e 2026, agora no CSV com brick. Meses 11 e 12 ainda não foram colocados. Quando forem, o arquivo será sobrescrito com o mesmo nome; o botão Atualizar dados deve passar a incluí-los sem mudança de código, desde que as colunas sigam `Mes_AAAAMM_Bandeira_...`.
 
-Último commit conhecido desta linha de trabalho: correção para fabricante sem venda no recorte mostrar zero. O filtro de fabricante e o tema claro já estão no `master`.
+O filtro da tela é um multiselect de brick, com todos marcados no início. Desmarcar tira só aquele brick. O Excel de oportunidades ignora esse filtro.

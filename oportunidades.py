@@ -43,12 +43,15 @@ THIN = Border(
 )
 
 
-def _propria(lab: str, produto: str) -> bool:
-    if lab in MARCAS_PROPRIAS:
-        return True
-    name = produto.upper()
-    token = name.split(" ", 1)[0]
-    return "NEEDS" in name or token == "MIO" or "DROGARIA PACHECO" in name
+def _own_mask(frame: pd.DataFrame) -> pd.Series:
+    name = frame["produto"].fillna("").astype(str).str.upper()
+    token = name.str.split(" ", n=1).str[0].fillna("")
+    return (
+        frame["lab"].isin(MARCAS_PROPRIAS)
+        | name.str.contains("NEEDS", regex=False)
+        | token.eq("MIO")
+        | name.str.contains("DROGARIA PACHECO", regex=False)
+    )
 
 
 def _gap(market: float, dc: float, area_share: float) -> float:
@@ -173,7 +176,7 @@ def build_oportunidades() -> bytes:
     from analytics import period_label
 
     period = period_label(months)
-    own = frame.apply(lambda row: _propria(row.lab, row.produto), axis=1)
+    own = _own_mask(frame)
     market = frame.loc[~own].copy()
     brands = frame.loc[own].copy()
 
