@@ -7,10 +7,10 @@ import streamlit as st
 from datetime import datetime
 
 from analytics import (
-    SOURCE,
+    XLSB,
     CACHE,
     build_dataset,
-    dataset_for_bricks,
+    dataset_for_lab,
     fmt_brl,
     fmt_mi,
     fmt_num,
@@ -121,14 +121,14 @@ def get_data(_stamp: tuple) -> dict:
     return build_dataset()
 
 
-@st.cache_data(show_spinner="Filtrando os bricks...")
-def get_data_bricks(_stamp: tuple, bricks: tuple[str, ...]) -> dict:
-    return dataset_for_bricks(bricks)
+@st.cache_data(show_spinner="Filtrando o fabricante...")
+def get_data_lab(_stamp: tuple, lab: str) -> dict:
+    return dataset_for_lab(lab)
 
 
 def _stamp() -> tuple:
     marks = []
-    for path in (SOURCE, CACHE):
+    for path in (XLSB, CACHE):
         marks.append(path.stat().st_mtime if path.exists() else 0)
     return tuple(marks)
 
@@ -143,32 +143,16 @@ def tone(value) -> str:
     return "up" if value >= 0 else "down"
 
 
-_element_seq = 0
-
-
-def _element_key(prefix: str) -> str:
-    global _element_seq
-    _element_seq += 1
-    return f"{prefix}-{_element_seq}"
-
-
 def show_chart(fig):
     title = fig.layout.title.text if fig.layout.title and fig.layout.title.text else ""
     if title:
         fig.update_layout(title_text="", margin=dict(t=40, l=12, r=16, b=16))
         st.markdown(f'<p class="chart-title">{title}</p>', unsafe_allow_html=True)
-    # Sem bricks, vários gráficos ficam zerados e iguais. O Streamlit exige chave única.
-    st.plotly_chart(fig, width="stretch", key=_element_key("chart"))
+    st.plotly_chart(fig, width="stretch")
 
 
 def show_table(frame, height=480):
-    st.dataframe(frame, hide_index=True, width="stretch", height=height, key=_element_key("table"))
-
-
-def _part(num, den):
-    if not den:
-        return num * 0
-    return num / den
+    st.dataframe(frame, hide_index=True, width="stretch", height=height)
 
 
 def metric_row(items: list[tuple[str, str, str | None]]):
@@ -378,8 +362,8 @@ def page_med(data):
         show_chart(
             participacao_e_crescimento(
                 depts["area"],
-                _part(depts["mkt25"], med["mkt25"]),
-                _part(depts["mkt26"], med["mkt26"]),
+                depts["mkt25"] / med["mkt25"] if med["mkt25"] else 0,
+                depts["mkt26"] / med["mkt26"] if med["mkt26"] else 0,
                 depts["cresc_mkt"],
                 "Participação no mercado de medicamentos",
             )
@@ -388,8 +372,8 @@ def page_med(data):
         show_chart(
             participacao_e_crescimento(
                 depts["area"],
-                _part(depts["dc25"], med["dc25"]),
-                _part(depts["dc26"], med["dc26"]),
+                depts["dc25"] / med["dc25"] if med["dc25"] else 0,
+                depts["dc26"] / med["dc26"] if med["dc26"] else 0,
                 depts["cresc_dc"],
                 "Participação nos medicamentos da Droga Clara",
             )
@@ -425,7 +409,7 @@ def page_prescricao(data):
     )
     top = data["top_prescricao"]
     if top.empty:
-        st.info("Não há venda de prescrição neste recorte.")
+        st.info("Este fabricante não tem venda em prescrição.")
         return
     labels = [nome if len(nome) <= 46 else nome[:45] + "…" for nome in top["produto"]]
     show_chart(
@@ -445,7 +429,7 @@ def page_ranking(title, intro, labs, produtos):
     st.subheader(title)
     note(intro)
     if labs.empty:
-        st.info("Não há venda neste recorte.")
+        st.info("Este fabricante não tem venda neste recorte.")
         return
     labels = list(labs["lab"].head(10))
     show_chart(
@@ -478,11 +462,11 @@ def page_nao_med(data):
     base25 = float(areas["mkt25"].sum())
     base26 = float(areas["mkt26"].sum())
     if areas.empty or not base26:
-        st.info("Não há venda de não medicamento neste recorte.")
+        st.info("Este fabricante não tem venda de não medicamento.")
         return
     fig = participacao_e_crescimento(
         areas["area"],
-        _part(areas["mkt25"], base25),
+        areas["mkt25"] / base25 if base25 else 0,
         areas["mkt26"] / base26,
         areas["cresc_mkt"],
         "Participação da área no não medicamento e crescimento do mercado",
@@ -613,47 +597,33 @@ def page_areas(data):
 
 
 def main():
-    global _element_seq
-    _element_seq = 0
     stamp = _stamp()
     completo = get_data(stamp)
     with st.sidebar:
         if LOGO.exists():
             st.image(str(LOGO), width="stretch")
         st.markdown(f"**{completo['periodo']}**")
-        opcoes = completo["bricks"]
-        conhecidos = set(opcoes)
-        if "bricks" not in st.session_state:
-            st.session_state["bricks"] = list(opcoes)
-        else:
-            atuais = [nome for nome in st.session_state["bricks"] if nome in conhecidos]
-            if atuais != list(st.session_state["bricks"]):
-                st.session_state["bricks"] = atuais
-        escolhidos = st.multiselect(
-            "Brick",
-            opcoes,
-            key="bricks",
-            placeholder="Nenhum brick selecionado",
+        fabricante = st.selectbox(
+            "Fabricante",
+            ["Todos os fabricantes", *completo["fabricantes"]],
         )
-        st.caption("Desmarque o brick que sai do recorte.")
-        recorte = tuple(nome for nome in opcoes if nome in set(escolhidos))
-        if st.session_state.get("brick_pdf") != recorte:
+        if st.session_state.get("fabricante_pdf") != fabricante:
             st.session_state.pop("pdf", None)
-            st.session_state["brick_pdf"] = recorte
-        if len(recorte) == len(opcoes):
+            st.session_state["fabricante_pdf"] = fabricante
+        if fabricante == "Todos os fabricantes":
             data = completo
         else:
-            data = get_data_bricks(stamp, recorte)
-            st.caption("Abas e PDF neste recorte. O Excel continua com o mercado inteiro.")
-        if SOURCE.exists():
-            changed = datetime.fromtimestamp(SOURCE.stat().st_mtime)
-            st.caption(f"Base alterada em {changed:%d/%m/%Y %H:%M}.")
-        st.caption("Substitua VENDA_ANO_BRICK.csv, com o mesmo nome e formato, e atualize.")
+            data = get_data_lab(stamp, fabricante)
+            st.caption(f"Abas e PDF restritos a {fabricante}. O Excel continua com o mercado inteiro.")
+        if XLSB.exists():
+            changed = datetime.fromtimestamp(XLSB.stat().st_mtime)
+            st.caption(f"Planilha alterada em {changed:%d/%m/%Y %H:%M}.")
+        st.caption("Substitua venda_ano.xlsb, com o mesmo nome e formato, e atualize.")
         if st.button("Atualizar dados", width="stretch"):
             if CACHE.exists():
                 CACHE.unlink()
             get_data.clear()
-            get_data_bricks.clear()
+            get_data_lab.clear()
             st.session_state.pop("pdf", None)
             st.session_state.pop("xlsx", None)
             st.rerun()
@@ -689,8 +659,8 @@ def main():
             "Nutrição = fórmula, alimentos, bebidas e snacks."
         )
 
-    if data.get("brick"):
-        st.info(data["brick"] + ".")
+    if data.get("fabricante"):
+        st.info(f"Recorte do fabricante {data['fabricante']}.")
     tabs = st.tabs(
         [
             "Capa",

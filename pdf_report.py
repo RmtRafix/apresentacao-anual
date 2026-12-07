@@ -170,7 +170,6 @@ class Report(FPDF):
         self.set_auto_page_break(False)
         self.section = ""
         self.periodo = "2026 vs 2025"
-        self.brick = ""
 
     def footer(self):
         if self.page_no() == 1:
@@ -181,11 +180,7 @@ class Report(FPDF):
         self.cell(
             250,
             5,
-            "Droga Clara  ·  Área trabalhada  ·  IQVIA  ·  "
-            + self.periodo
-            + (f"  ·  {self.brick}" if self.brick and len(self.brick) <= 60 else "")
-            + ("  ·  recorte parcial" if self.brick and len(self.brick) > 60 else "")
-            + "  ·  faturamento = Real CPP",
+            f"Droga Clara  ·  Área trabalhada  ·  IQVIA  ·  {self.periodo}  ·  faturamento = Real CPP",
         )
         self.cell(21, 5, str(self.page_no()), align="R")
 
@@ -306,7 +301,6 @@ def build_pdf(data: dict) -> bytes:
     monthly = data["monthly"]
     pdf = Report()
     pdf.periodo = data["periodo"]
-    pdf.brick = data.get("brick") or ""
     _cover(pdf, data)
     _legenda(pdf, linhas)
     _mercado(pdf, data)
@@ -349,13 +343,7 @@ def _cover(pdf: Report, data: dict):
     pdf.set_font("Arial", "", 13)
     pdf.set_text_color(80, 90, 102)
     pdf.cell(0, 7, "Área trabalhada  ·  IQVIA  ·  " + data["periodo"], new_x="LMARGIN", new_y="NEXT")
-    if data.get("brick"):
-        pdf.set_x(18)
-        pdf.set_font("Arial", "", 11)
-        pdf.multi_cell(260, 6, data["brick"])
-        pdf.set_y(pdf.get_y() + 4)
-    else:
-        pdf.set_y(64)
+    pdf.set_y(64)
     pdf.kpis(
         [
             ("Crescimento Droga Clara", fmt_pct(total["cresc_dc"], 2), f"Unidades {fmt_pct(total['cresc_un_dc'])}"),
