@@ -7,8 +7,9 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent
-XLSB = ROOT / "venda_ano.xlsb"
-CACHE = ROOT / "cache" / "vendas.pkl"
+LAKE = ROOT / "datalake"
+SKU_DIR = LAKE / "sku"
+MENSAL_PATH = LAKE / "mensal.parquet"
 
 MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
 MONTHS_LONG = [
@@ -159,60 +160,40 @@ def _sum_months(frame: pd.DataFrame, year: int, months: list[int], who: str, met
     return frame[columns].sum(axis=1)
 
 
-def _read_raw() -> pd.DataFrame:
-    if CACHE.exists() and XLSB.exists() and CACHE.stat().st_mtime >= XLSB.stat().st_mtime:
-        return pd.read_pickle(CACHE)
-    import pyxlsb
-
-    rows = []
-    with pyxlsb.open_workbook(XLSB) as book:
-        with book.get_sheet("QUERY") as sheet:
-            iterator = sheet.rows()
-            header = [cell.v for cell in next(iterator)]
-            width = len(header)
-            for row in iterator:
-                values = [cell.v for cell in row]
-                if len(values) < width:
-                    values.extend([None] * (width - len(values)))
-                rows.append(values[:width])
-    frame = pd.DataFrame(rows, columns=header)
-    CACHE.parent.mkdir(exist_ok=True)
-    frame.to_pickle(CACHE)
-    return frame
-
-
-def _prepare(raw: pd.DataFrame, months: list[int]) -> pd.DataFrame:
-    frame = raw.rename(
-        columns={
-            "Produto Desc Longa": "produto",
-            "Setor nec Aberto": "setor",
-            "Areas da Farmacia": "area",
-            "Laboratorio": "lab",
-            "Ean": "ean",
-        }
-    )
-    frame["produto"] = frame["produto"].fillna("Sem descrição").astype(str)
-    frame["lab"] = frame["lab"].fillna("Não informado").astype(str)
-    frame["area"] = frame["area"].fillna("N/A").astype(str)
-    frame["setor"] = frame["setor"].fillna("N/A").astype(str)
-    value_cols = [col for col in frame.columns if col.startswith("Mes ")]
-    frame[value_cols] = frame[value_cols].apply(pd.to_numeric, errors="coerce").fillna(0.0)
+def _with_market(frame: pd.DataFrame) -> pd.DataFrame:
+    frame = frame.copy()
     for year in YEARS:
-        frame[f"dc{year}"] = _sum_months(frame, year, months, "DROGA CLARA", "Real CPP")
-        frame[f"conc{year}"] = _sum_months(frame, year, months, "CONCORRENTES", "Real CPP")
         frame[f"mkt{year}"] = frame[f"dc{year}"] + frame[f"conc{year}"]
-        frame[f"un_dc{year}"] = _sum_months(frame, year, months, "DROGA CLARA", "Unidades")
-        frame[f"un_conc{year}"] = _sum_months(frame, year, months, "CONCORRENTES", "Unidades")
         frame[f"un_mkt{year}"] = frame[f"un_dc{year}"] + frame[f"un_conc{year}"]
     return frame
 
 
-def load_prepared() -> tuple[pd.DataFrame, list[int]]:
-    raw = _read_raw()
-    months = months_present(raw.columns)
+def lake_files() -> list[Path]:
+    files = []
+    if SKU_DIR.exists():
+        files.extend(sorted(SKU_DIR.glob("*.parquet")))
+    if MENSAL_PATH.exists():
+        files.append(MENSAL_PATH)
+    manifest = LAKE / "manifest.json"
+    if manifest.exists():
+        files.append(manifest)
+    return files
+
+
+def load_lake() -> tuple[pd.DataFrame, pd.DataFrame, list[int]]:
+    if not SKU_DIR.exists() or not MENSAL_PATH.exists():
+        raise FileNotFoundError("Não encontrei o datalake. Rode: py -3.12 atualizar_datalake.py")
+    sku = _with_market(pd.read_parquet(SKU_DIR))
+    mensal = pd.read_parquet(MENSAL_PATH)
+    months = sorted(int(month) for month in mensal["mes"].unique())
     if not months:
-        raise ValueError("A planilha não tem colunas de mês no formato Mes AAAAMM.")
-    return _prepare(raw, months), months
+        raise ValueError("O datalake mensal não tem meses.")
+    return sku, mensal, months
+
+
+def load_prepared() -> tuple[pd.DataFrame, list[int]]:
+    sku, _, months = load_lake()
+    return sku, months
 
 
 def _safe_div(num, den):
@@ -297,14 +278,16 @@ def _month_total(frame: pd.DataFrame, year: int, month: int, who: str, metric: s
     return float(frame[column].sum())
 
 
-def _monthly(frame: pd.DataFrame, months: list[int]) -> pd.DataFrame:
+def _monthly_from(mensal: pd.DataFrame, months: list[int]) -> pd.DataFrame:
     rows = []
     for month in months:
+        part = mensal[mensal["mes"].eq(month)] if not mensal.empty else mensal
         record = {"mes": MONTHS[month - 1], "mes_n": month}
         for year in YEARS:
-            dc = _month_total(frame, year, month, "DROGA CLARA", "Real CPP")
-            conc = _month_total(frame, year, month, "CONCORRENTES", "Real CPP")
-            un_dc = _month_total(frame, year, month, "DROGA CLARA", "Unidades")
+            year_part = part[part["ano"].eq(year)] if not part.empty else part
+            dc = float(year_part["dc"].sum()) if not year_part.empty else 0.0
+            conc = float(year_part["conc"].sum()) if not year_part.empty else 0.0
+            un_dc = float(year_part["un_dc"].sum()) if not year_part.empty else 0.0
             record[f"dc{year}"] = dc
             record[f"conc{year}"] = conc
             record[f"mkt{year}"] = dc + conc
@@ -376,11 +359,17 @@ def _ranking(frame: pd.DataFrame, column: str, n: int = 15) -> pd.DataFrame:
 
 def _top_impacto(frame: pd.DataFrame, n: int = 10) -> pd.DataFrame:
     # Um EAN é um SKU. A descrição se repete entre fabricantes e não pode ser somada.
+    # O mesmo EAN aparece em vários bricks: soma só o recorte escolhido.
+    columns = ["produto", "lab", "mkt2025", "mkt2026", "dc2025", "dc2026", "delta_dc", "share"]
     if frame.empty:
-        return pd.DataFrame(
-            columns=["produto", "lab", "mkt2025", "mkt2026", "dc2025", "dc2026", "delta_dc", "share"]
-        )
-    skus = frame[["produto", "lab", "mkt2025", "mkt2026", "dc2025", "dc2026"]].copy()
+        return pd.DataFrame(columns=columns)
+    skus = (
+        frame.groupby(["produto", "lab", "ean"], sort=False, dropna=False)[
+            ["mkt2025", "mkt2026", "dc2025", "dc2026"]
+        ]
+        .sum()
+        .reset_index()
+    )
     skus["delta_dc"] = skus["dc2026"] - skus["dc2025"]
     skus["share"] = [_safe_div(dc, mkt) for dc, mkt in zip(skus["dc2026"], skus["mkt2026"])]
     return skus.sort_values("delta_dc", ascending=False).head(n).reset_index(drop=True)
@@ -496,10 +485,10 @@ def _insights(total: dict, linhas: pd.DataFrame, med: dict, depts: pd.DataFrame)
     }
 
 
-def assemble(frame: pd.DataFrame, months: list[int]) -> dict:
+def assemble(frame: pd.DataFrame, months: list[int], mensal: pd.DataFrame) -> dict:
     total = summarize(frame)
     linhas = _linhas(frame, total)
-    monthly = _monthly(frame, months)
+    monthly = _monthly_from(mensal, months)
     areas = _by_area(frame)
     areas["peso_mkt"] = areas["mkt26"].apply(lambda value: _safe_div(value, total["mkt26"]) or 0)
     areas["peso_dc"] = areas["dc26"].apply(lambda value: _safe_div(value, total["dc26"]) or 0)
@@ -560,18 +549,36 @@ def assemble(frame: pd.DataFrame, months: list[int]) -> dict:
     }
 
 
+def brick_label(selected: tuple[str, ...], all_bricks: list[str]) -> str:
+    chosen = set(selected)
+    if not chosen:
+        return "Nenhum brick selecionado"
+    left_out = [name for name in all_bricks if name not in chosen]
+    if not left_out:
+        return ""
+    if len(left_out) <= len(chosen):
+        return "Sem " + "; ".join(left_out)
+    kept = [name for name in all_bricks if name in chosen]
+    return "; ".join(kept)
+
+
 def build_dataset() -> dict:
-    frame, months = load_prepared()
-    data = assemble(frame, months)
-    data["fabricantes"] = sorted(frame["lab"].unique(), key=str.upper)
+    frame, mensal, months = load_lake()
+    data = assemble(frame, months, mensal)
+    data["bricks"] = sorted(frame["brick"].unique(), key=str.upper)
     return data
 
 
-def dataset_for_lab(lab: str) -> dict:
-    frame, months = load_prepared()
-    subset = frame.loc[frame["lab"].eq(lab)].copy()
-    data = assemble(subset, months)
-    data["fabricante"] = lab
+def dataset_for_bricks(bricks: tuple[str, ...]) -> dict:
+    frame, mensal, months = load_lake()
+    all_bricks = sorted(frame["brick"].unique(), key=str.upper)
+    chosen = set(bricks)
+    data = assemble(
+        frame.loc[frame["brick"].isin(chosen)].copy(),
+        months,
+        mensal.loc[mensal["brick"].isin(chosen)].copy(),
+    )
+    data["brick"] = brick_label(bricks, all_bricks)
     return data
 
 

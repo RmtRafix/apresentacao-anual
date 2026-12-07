@@ -202,7 +202,10 @@ def share_mensal(monthly) -> go.Figure:
 
 
 def crescimento_mensal(monthly) -> go.Figure:
-    colors_dc = [POSITIVE if v >= 0 else NEGATIVE for v in monthly["cresc_dc"]]
+    colors_dc = [
+        POSITIVE if v is not None and v == v and v >= 0 else NEGATIVE
+        for v in monthly["cresc_dc"]
+    ]
     fig = go.Figure()
     fig.add_bar(
         name="Droga Clara",

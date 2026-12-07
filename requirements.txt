@@ -1,5 +1,7 @@
 streamlit>=1.40
 pandas>=2.2
+polars>=1.0
+pyarrow>=14
 plotly>=5.24
 pyxlsb>=1.0.10
 fpdf2>=2.8

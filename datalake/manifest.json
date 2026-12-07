@@ -1,0 +1,170 @@
+{
+  "gerado_em": "2026-12-07T16:26:07",
+  "origem": "VENDA_ANO_BRICK.csv",
+  "meses": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "sku_linhas": 1100600,
+  "mensal_bytes": 13083,
+  "arquivos": [
+    {
+      "arquivo": "sku/615.parquet",
+      "brick": "615-MG_BH_STO. AGOSTINHO_BARRO PRETO",
+      "linhas": 47121,
+      "bytes": 1843047
+    },
+    {
+      "arquivo": "sku/616.parquet",
+      "brick": "616-MG_BH_SAO FRANCISCO",
+      "linhas": 40593,
+      "bytes": 1559531
+    },
+    {
+      "arquivo": "sku/617.parquet",
+      "brick": "617-MG_BH_CAMPUS_UFMG",
+      "linhas": 40886,
+      "bytes": 1560502
+    },
+    {
+      "arquivo": "sku/619.parquet",
+      "brick": "619-MG_BH_CENTRO1",
+      "linhas": 43498,
+      "bytes": 1744758
+    },
+    {
+      "arquivo": "sku/621.parquet",
+      "brick": "621-MG_BH_CENTRO2",
+      "linhas": 44482,
+      "bytes": 1802169
+    },
+    {
+      "arquivo": "sku/622.parquet",
+      "brick": "622-MG_BH_SAVASSI2",
+      "linhas": 42796,
+      "bytes": 1645285
+    },
+    {
+      "arquivo": "sku/627.parquet",
+      "brick": "627-MG_BH_BURITIS",
+      "linhas": 47508,
+      "bytes": 1870122
+    },
+    {
+      "arquivo": "sku/629.parquet",
+      "brick": "629-MG_BH_BELMONTE",
+      "linhas": 40819,
+      "bytes": 1545067
+    },
+    {
+      "arquivo": "sku/630.parquet",
+      "brick": "630-MG_BH_PLANALTO",
+      "linhas": 46381,
+      "bytes": 1777707
+    },
+    {
+      "arquivo": "sku/632.parquet",
+      "brick": "632-MG_BH_GLORIA",
+      "linhas": 45081,
+      "bytes": 1718718
+    },
+    {
+      "arquivo": "sku/635.parquet",
+      "brick": "635-MG_BH_CACHOEIRINHA",
+      "linhas": 44200,
+      "bytes": 1686035
+    },
+    {
+      "arquivo": "sku/636.parquet",
+      "brick": "636-MG_BH_BARREIRO BAIXO",
+      "linhas": 43280,
+      "bytes": 1683627
+    },
+    {
+      "arquivo": "sku/638.parquet",
+      "brick": "638-MG_BH_BOA VISTA",
+      "linhas": 42426,
+      "bytes": 1626206
+    },
+    {
+      "arquivo": "sku/639.parquet",
+      "brick": "639-MG_BH_CASTELO",
+      "linhas": 47210,
+      "bytes": 1795276
+    },
+    {
+      "arquivo": "sku/640.parquet",
+      "brick": "640-MG_BH_JARDIM EUROPA",
+      "linhas": 41357,
+      "bytes": 1506551
+    },
+    {
+      "arquivo": "sku/641.parquet",
+      "brick": "641-MG_BH_VENDA NOVA",
+      "linhas": 44678,
+      "bytes": 1724472
+    },
+    {
+      "arquivo": "sku/643.parquet",
+      "brick": "643-MG_BH_PAMPULHA",
+      "linhas": 43584,
+      "bytes": 1657204
+    },
+    {
+      "arquivo": "sku/645.parquet",
+      "brick": "645-MG_CONTAGEM_INDUSTRIAL",
+      "linhas": 48754,
+      "bytes": 1869144
+    },
+    {
+      "arquivo": "sku/646.parquet",
+      "brick": "646-MG_CONTAGEM_ELDORADO",
+      "linhas": 42679,
+      "bytes": 1541477
+    },
+    {
+      "arquivo": "sku/651.parquet",
+      "brick": "651-MG_BETIM_EDMEIA MATTOS LAZZAROTTI",
+      "linhas": 44938,
+      "bytes": 1729116
+    },
+    {
+      "arquivo": "sku/657.parquet",
+      "brick": "657-MG_SANTA LUZIA_CENTRO",
+      "linhas": 41829,
+      "bytes": 1604914
+    },
+    {
+      "arquivo": "sku/660.parquet",
+      "brick": "660-MG_PEDRO LEOPOLDO",
+      "linhas": 43532,
+      "bytes": 1650851
+    },
+    {
+      "arquivo": "sku/665.parquet",
+      "brick": "665-MG_SABARA",
+      "linhas": 42540,
+      "bytes": 1610949
+    },
+    {
+      "arquivo": "sku/706.parquet",
+      "brick": "706-MG_SETE LAGOAS_CENTRO",
+      "linhas": 44505,
+      "bytes": 1712446
+    },
+    {
+      "arquivo": "sku/707.parquet",
+      "brick": "707-MG_SETE LAGOAS_BOA VISTA",
+      "linhas": 45923,
+      "bytes": 1746569
+    }
+  ]
+}

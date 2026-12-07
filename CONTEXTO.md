@@ -25,7 +25,7 @@ O cabeçalho padrão do Streamlit fica visível de propósito, só com o botão 
 
 ## De onde vêm os números
 
-Arquivo único: `venda_ano.xlsb`, aba `QUERY`. O usuário substitui esse arquivo pelo mesmo nome quando chegam meses novos (11, 12, …). O botão **Atualizar dados** apaga `cache/vendas.pkl` e o cache do Streamlit e relê a planilha.
+A base bruta `VENDA_ANO_BRICK.csv` fica só na máquina de quem atualiza (cerca de 400 MB, fora do git). O script `atualizar_datalake.py` lê esse CSV com Polars e grava o datalake em `datalake/`: um Parquet de SKU por brick e `mensal.parquet`. É essa pasta que vai para o GitHub. O app soma os bricks marcados. O botão **Atualizar dados** só recarrega os Parquets. Mês novo: substitua o CSV, rode o script e atualize.
 
 Colunas fixas:
 
@@ -43,7 +43,7 @@ Colunas de valor, repetidas por mês e bandeira:
 
 Anos comparados hoje: 2025 e 2026 (`YEARS` em `analytics.py`).
 
-Cache: `cache/vendas.pkl` é ignorado pelo git. A primeira leitura do `.xlsb` é lenta; as seguintes usam o pickle se ele for mais novo que a planilha.
+O CSV aberto está no `.gitignore`. A fonte publicada é `datalake/`.
 
 ## As cinco linhas
 
@@ -110,10 +110,10 @@ Ordem em `app.py`:
 
 ## Barra lateral
 
-- Filtro **Fabricante**. `Todos os fabricantes` é o mercado inteiro. Qualquer outro nome recalcula todas as abas e o PDF só com as linhas daquele laboratório. Fabricante sem venda num recorte mostra zero ou lista vazia, não erro (`_by_area`, `_ranking` e `_top_impacto` tratam frame vazio).
-- **Atualizar dados**: apaga o pickle e o cache. Use depois de gravar por cima de `venda_ano.xlsb`.
-- **Gerar PDF**: espelha o recorte atual, inclusive o fabricante filtrado.
-- **Gerar Excel de oportunidades**: sempre o mercado inteiro, ignora o filtro.
+- Filtro **Brick**, multiselect. Começa com todos marcados. Desmarcar tira só esses bricks das abas e do PDF. Nenhum marcado mostra zero, não erro.
+- **Atualizar dados**: recarrega os Parquets do datalake. Não lê o CSV.
+- **Gerar PDF**: espelha o recorte atual, inclusive os bricks desmarcados.
+- **Gerar Excel de oportunidades**: sempre o mercado inteiro, ignora o filtro de brick.
 
 ## Excel de oportunidades
 
@@ -136,11 +136,12 @@ Marcas próprias ficam só na última aba, fora das oportunidades: Drogaria Ara�
 | Arquivo | Função |
 |---|---|
 | `app.py` | Interface, abas, sidebar, cards |
-| `analytics.py` | Leitura, linhas, agregações, `assemble`, `dataset_for_lab` |
+| `atualizar_datalake.py` | Lê o CSV local e grava `datalake/` |
+| `analytics.py` | Lê o datalake, agregações, `assemble`, `dataset_for_bricks` |
 | `charts.py` | Gráficos Plotly |
 | `pdf_report.py` | PDF de todas as páginas (fpdf2 + matplotlib) |
 | `oportunidades.py` | Excel de oportunidades |
-| `venda_ano.xlsb` | Base. Está no git e o repositório é público |
+| `datalake/` | Fatos publicados. `sku/` tem um Parquet por brick. `mensal.parquet` é a série mensal |
 | `assets/logo.png` | Logo Droga Clara, fundo transparente |
 | `APRESENTAÇÃO_ANTIGA.pptx` | Referência visual mensal antiga. Não é fonte de número |
 | `APRESENTACAO_1.pptx` | Rascunho anual antigo. Não é fonte de número |
@@ -154,11 +155,10 @@ Paleta: vermelho `#E10600`, azul `#0B2E6B`, texto `#1C2430`, fundo branco.
 - Não esconder o header do Streamlit.
 - Não voltar a citar PPT na tela ou no PDF.
 - Não somar SKUs só pela descrição do produto quando a análise é por EAN.
-- Não tratar `cache/vendas.pkl` como fonte. A fonte é o `.xlsb`.
+- Não publicar o CSV aberto. A fonte do app é `datalake/`.
+- Não recriar o filtro de fabricante. O recorte da tela é o brick.
 - O repositório é público e contém a base de vendas. Não adicionar segredo em arquivo commitado. Segredo local, se existir, fica em `.streamlit/secrets.toml`, que está no `.gitignore`.
 
 ## Estado em 7 de dezembro de 2026
 
-A base commitada ainda é janeiro a outubro de 2025 e 2026. Meses 11 e 12 ainda não foram colocados. Quando forem, o arquivo será sobrescrito com o mesmo nome e o mesmo padrão de colunas; o botão Atualizar dados deve passar a incluí-los sem mudança de código, desde que as colunas sigam `Mes AAAAMM Bandeira ...`.
-
-Último commit conhecido desta linha de trabalho: correção para fabricante sem venda no recorte mostrar zero. O filtro de fabricante e o tema claro já estão no `master`.
+A base ainda é janeiro a outubro de 2025 e 2026. O CSV com brick fica na máquina local. O datalake em `datalake/` é o que o app lê e o que pode ir ao GitHub. Meses 11 e 12 entram ao substituir o CSV, rodar `atualizar_datalake.py` e publicar a pasta `datalake/` de novo.
